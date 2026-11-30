@@ -36,6 +36,7 @@ async function pollLive(){
   if(response.status===304){liveFailures=0;liveStatus(true);return}
   if(!response.ok)throw Error('No se pudo sincronizar.');
   const data=await response.json();if(epoch!==liveEpoch||state?.user.id!==uid)return;
+  if(typeof receiveDeliveryNotifications==='function')receiveDeliveryNotifications(data);
   livePending=data;liveFailures=0;liveStatus(true);applyLivePending();
  }catch{liveFailures++;liveStatus(false)}
  finally{liveBusy=false;scheduleLive(Math.min(30000,2000*2**Math.min(liveFailures,4)))}

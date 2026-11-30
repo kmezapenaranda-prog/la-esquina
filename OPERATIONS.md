@@ -51,3 +51,11 @@ La auditoría registra responsable, fecha, acción, registro y valores anteriore
 ## Validación
 
 Pruebas con SQLite y PostgreSQL aislado: migración repetible de cuentas antiguas, costos históricos, costo desconocido, promedio ponderado, compras a crédito, abonos simultáneos y repetidos, sobrepago, devoluciones parciales/completas, reembolsos, pérdidas, caja y reapertura, permisos, Excel y restauración cifrada con revisión obsoleta y archivo dañado. Revisión de Gestión, caja y análisis en Chrome con ancho móvil.
+
+## Pedidos de entrega (1.7)
+
+Al confirmar los productos, el consumidor elige **Pedir entrega** o **Ya retiré los productos**. La entrega exige una ubicación de hasta 200 caracteres. Ambas opciones descuentan existencias y crean la cuenta una sola vez al confirmar. Los reintentos con la misma clave no repiten la salida ni la cuenta.
+
+Los administradores ven los pedidos pendientes directamente en **Resumen → Pedidos por entregar**, con nombre, productos, cantidades y ubicación. También disponen de la sección Pedidos, que conserva las entregas completadas. Todos los administradores con la aplicación abierta reciben un aviso en pantalla al detectar un pedido nuevo; la comprobación se hace cada dos segundos mientras la pestaña está visible. El aviso también se muestra si hay un formulario abierto, sin reemplazarlo. No hay notificaciones push con el navegador cerrado, correo ni WhatsApp.
+
+Solo los administradores pueden cambiar **Pendiente → En preparación → Entregado**. Estas acciones no descuentan inventario, no generan cuentas ni registran pagos. El consumidor solo consulta sus propias entregas y su avance. Los estados y ubicaciones forman parte de los respaldos; las cuentas antiguas se tratan como productos retirados, sin pedidos pendientes inventados.
