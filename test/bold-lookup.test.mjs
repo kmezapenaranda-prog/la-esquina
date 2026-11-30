@@ -1,0 +1,8 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {lookupBoldPayment} from '../bold-lookup.mjs';
+test('backup lookup requires a separate identity key, restricts destination and strips private provider data',async()=>{
+ const before=process.env.BOLD_IDENTITY_KEY,merchant=process.env.BOLD_MERCHANT_ID;
+ try{delete process.env.BOLD_IDENTITY_KEY;await assert.rejects(lookupBoldPayment('TVQUP5RUVY0'),/BOLD_IDENTITY_KEY/);process.env.BOLD_IDENTITY_KEY='synthetic-only';process.env.BOLD_MERCHANT_ID='test-merchant';await assert.rejects(lookupBoldPayment('../other'),/inválido/);
+ const result=await lookupBoldPayment('TVQUP5RUVY0',async(url,options)=>{assert.equal(url,'https://integrations.api.bold.co/payments/webhook/notifications/TVQUP5RUVY0');assert.equal(options.headers.Authorization,'x-api-key synthetic-only');assert.equal(options.redirect,'error');return {ok:true,json:async()=>({notifications:[{type:'SALE_APPROVED',data:{payment_id:'TVQUP5RUVY0',merchant_id:'test-merchant',amount:{total:500,currency:'COP'},payer_email:'private@example.test',card:{masked_pan:'private'}}}]})}});assert.equal(result.notifications[0].amount,500);assert.equal(result.notifications[0].merchant_matches,true);assert.ok(!JSON.stringify(result).includes('private'));
+ await assert.rejects(lookupBoldPayment('id',async()=>({status:401})),/rechazó/);assert.equal((await lookupBoldPayment('id',async()=>({ok:true,json:async()=>({notifications:[]})}))).notifications.length,0);
+ }finally{if(before===undefined)delete process.env.BOLD_IDENTITY_KEY;else process.env.BOLD_IDENTITY_KEY=before;if(merchant===undefined)delete process.env.BOLD_MERCHANT_ID;else process.env.BOLD_MERCHANT_ID=merchant}
+});

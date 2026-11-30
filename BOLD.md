@@ -33,3 +33,9 @@ Las pruebas usan eventos sintéticos firmados y bases desechables SQLite y Postg
 Documentación oficial: https://developers.bold.co/webhook
 
 Bold limita sus reintentos a cinco entregas adicionales. Un webhook sin configurar no conserva el evento en la aplicación: si se agotan los reintentos hay que conciliar con el historial de Bold o su servicio de consulta.
+
+## Consultar una transacción que no aparece
+
+Configura `BOLD_IDENTITY_KEY` en Vercel Production como Sensitive con la **llave de identidad de API Datáfono** y despliega nuevamente. Es una credencial distinta a `BOLD_WEBHOOK_SECRET`; no reemplaces la llave secreta de firma.
+
+En Gestión → Pagos Bold → Consultar transacción, ingresa el ID de Bold. La consulta usa el servicio oficial de respaldo con autenticación desde el servidor. Solo un administrador puede usarla. No devuelve datos del pagador, tarjetas ni llaves al navegador; tampoco importa pagos ni registra abonos. Una lista vacía significa que el servicio no devolvió notificaciones, no que la venta haya fallado. La confirmación del pago y la conciliación deben verificarse por separado.
