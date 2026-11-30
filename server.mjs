@@ -1,4 +1,4 @@
-import {lookupBoldPayment} from './bold-lookup.mjs';
+import {lookupBoldPayment,fetchBoldNotifications} from './bold-lookup.mjs';
 import * as bold from './bold.mjs';
 import * as ops from './operations.mjs';
 import {createBackup,previewRestore,restoreBackup} from './backup.mjs';
@@ -114,6 +114,7 @@ async function handler(req,res){
  if(route==='/api/password'&&req.method==='POST'){if(!(await passwordCheck(str(String(body.current||''),200),user.password)))fail('La contraseña actual no es correcta.');const p=str(body.password,200);if(p.length<10)fail('Usa al menos 10 caracteres.');const hash=await passwordHash(p);await transaction(async()=>{await db.prepare('UPDATE users SET password=? WHERE id=?').run(hash,user.id);await db.prepare('DELETE FROM sessions WHERE user_id=? AND token<>?').run(user.id,token);await ops.audit(db,user.id,'Contraseña cambiada',user.id,null,{otherSessionsClosed:true})});return json(res,200,{ok:true})}
  if(user.role!=='admin')fail('Solo el administrador puede realizar esta acción.',403);
  if(/^\/api\/audit\/\d+$/.test(route)&&req.method==='GET'){const event=await db.prepare('SELECT * FROM audit_log WHERE id=?').get(+route.split('/').pop());if(!event)fail('Evento no encontrado.',404);return json(res,200,event)}
+ if(route==='/api/bold/recover'&&req.method==='POST'){const id=str(body.payment_id,100);const events=await fetchBoldNotifications(id);const result=await ops.mutate(db,user.id,body.request_key,route,{payment_id:id},()=>bold.recoverBoldEvents(db,user.id,id,events));await processPendingBold();return json(res,201,result)}
  if(route==='/api/bold/lookup'&&req.method==='GET')return json(res,200,await lookupBoldPayment(url.searchParams.get('payment_id')));
  if(route==='/api/bold'&&req.method==='GET'){await processPendingBold();return json(res,200,await bold.boldState(db))}
  if(route==='/api/operations'&&req.method==='GET')return json(res,200,await ops.operationsState(db));

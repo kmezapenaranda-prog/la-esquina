@@ -39,3 +39,9 @@ Bold limita sus reintentos a cinco entregas adicionales. Un webhook sin configur
 Configura `BOLD_IDENTITY_KEY` en Vercel Production como Sensitive con la **llave de identidad de API Datáfono** y despliega nuevamente. Es una credencial distinta a `BOLD_WEBHOOK_SECRET`; no reemplaces la llave secreta de firma.
 
 En Gestión → Pagos Bold → Consultar transacción, ingresa el ID de Bold. La consulta usa el servicio oficial de respaldo con autenticación desde el servidor. Solo un administrador puede usarla. No devuelve datos del pagador, tarjetas ni llaves al navegador; tampoco importa pagos ni registra abonos. Una lista vacía significa que el servicio no devolvió notificaciones, no que la venta haya fallado. La confirmación del pago y la conciliación deben verificarse por separado.
+
+## Recuperar un pago confirmado desde el respaldo
+
+Después de consultar una transacción, si todas las notificaciones corresponden al ID solicitado y al comercio configurado, aparece **Recuperar pago en la tienda**. El servidor vuelve a consultar a Bold con su llave de identidad; no acepta eventos enviados por el navegador. Solo el administrador puede recuperar. El conjunto completo se valida y se guarda atómicamente, con auditoría e idempotencia. Los eventos del respaldo tienen identificadores propios y comparten la misma transacción de pago con las entregas webhook, evitando abonos duplicados.
+
+La recuperación procesa también los rechazos y las anulaciones existentes. Un pago QR sin referencia queda por asignar; uno con referencia reconocida sigue las reglas de conciliación automática existentes. Recuperar no ejecuta cobros o reembolsos bancarios. Verifica que el pago no se haya registrado manualmente antes de asignarlo. Esta acción recupera un pago por ID; no convierte la consulta en sincronización automática ni demuestra que el webhook funcione.
