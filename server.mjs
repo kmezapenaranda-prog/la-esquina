@@ -54,6 +54,7 @@ async function handler(req,res){
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');
  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'");
  if(route==='/api/bold/webhook'){
+  res.once('finish',()=>console.info('Bold webhook delivery',JSON.stringify({status:res.statusCode,signaturePresent:typeof req.headers['x-bold-signature']==='string',accepted:Boolean(req.boldReceived)})));
   if(req.method!=='POST')return json(res,405,{error:'Usa POST para notificaciones Bold.'},{Allow:'POST'});
   if(!bold.boldConfig().secretConfigured)return json(res,503,{error:'Configura la integración Bold antes de activar el webhook.'});
   let raw;if(Buffer.isBuffer(req.rawBody))raw=req.rawBody;else if(Buffer.isBuffer(req.body))raw=req.body;else if(typeof req.body==='string')raw=Buffer.from(req.body);else{const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>128000)fail('Notificación demasiado grande.',413);chunks.push(chunk)}raw=Buffer.concat(chunks)}
