@@ -1,3 +1,4 @@
+import * as bold from './bold.mjs';
 import * as ops from './operations.mjs';
 import {createBackup,previewRestore,restoreBackup} from './backup.mjs';
 import http from 'node:http';
@@ -20,6 +21,7 @@ await db.transaction(async()=>{
  await db.exec(db.dialect==='postgres'?schema.replaceAll('INTEGER PRIMARY KEY','SERIAL PRIMARY KEY').replace('expires INTEGER','expires BIGINT'):schema);
 await ensureInventoryImportSchema(db);
 await ops.ensureOperationsSchema(db);
+await bold.ensureBoldSchema(db);
 if(!await db.prepare('SELECT value FROM settings WHERE key=?').get('data_revision'))await db.prepare('INSERT INTO settings(key,value) VALUES(?,?)').run('data_revision','1');
 if(!(await db.prepare('SELECT value FROM settings WHERE key=?').get('registration_invitation'))){await db.prepare('INSERT INTO settings(key,value) VALUES(?,?)').run('registration_invitation',randomBytes(32).toString('hex'));}
 if(!(await db.prepare('SELECT id FROM users LIMIT 1').get())){
@@ -51,9 +53,16 @@ async function handler(req,res){
  const url=new URL(req.url,'http://localhost');const route=url.pathname;
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');
  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'");
+ if(route==='/api/bold/webhook'){
+  if(req.method!=='POST')return json(res,405,{error:'Usa POST para notificaciones Bold.'},{Allow:'POST'});
+  if(!bold.boldConfig().secretConfigured)return json(res,503,{error:'Configura la integración Bold antes de activar el webhook.'});
+  let raw;if(Buffer.isBuffer(req.rawBody))raw=req.rawBody;else if(Buffer.isBuffer(req.body))raw=req.body;else if(typeof req.body==='string')raw=Buffer.from(req.body);else{const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>128000)fail('Notificación demasiado grande.',413);chunks.push(chunk)}raw=Buffer.concat(chunks)}
+  const result=await bold.receiveBold(db,raw,req.headers['x-bold-signature']);req.boldReceived=true;json(res,200,result);
+  if(!process.env.VERCEL)processPendingBold().catch(error=>console.error('Bold processing:',error.code||error.name));return;
+ }
  if(route==='/api/config'&&req.method==='GET')return json(res,200,{demo:!process.env.VERCEL});
  if(route==='/api/health'&&req.method==='GET')return json(res,200,{app:'la-esquina',ok:true});
- if(!route.startsWith('/api/')){const name=route==='/live-sync.js'?'live-sync.js':route==='/operations-ui.js'?'operations-ui.js':route==='/app.js'?'app.js':route==='/style.css'?'style.css':route==='/coral.css'?'coral.css':/^\/fonts\/(?:fonts\.css|coral-\d+\.ttf)$/.test(route)?route.slice(1):route==='/images/market.jpg'?'images/market.jpg':route==='/analytics-ui.js'?'analytics-ui.js':route==='/registration-ui.js'?'registration-ui.js':route==='/inventory-import-ui.js'?'inventory-import-ui.js':route==='/'?'index.html':null;if(!name)return json(res,404,{error:'No encontrado'});res.writeHead(200,{'Content-Type':name.endsWith('.js')?'text/javascript; charset=utf-8':name.endsWith('.css')?'text/css; charset=utf-8':name.endsWith('.ttf')?'font/ttf':name.endsWith('.jpg')?'image/jpeg':'text/html; charset=utf-8','Cache-Control':'no-cache'});return res.end(readFileSync(path.join(root,'public',name)))}
+ if(!route.startsWith('/api/')){const name=route==='/bold-ui.js'?'bold-ui.js':route==='/live-sync.js'?'live-sync.js':route==='/operations-ui.js'?'operations-ui.js':route==='/app.js'?'app.js':route==='/style.css'?'style.css':route==='/coral.css'?'coral.css':/^\/fonts\/(?:fonts\.css|coral-\d+\.ttf)$/.test(route)?route.slice(1):route==='/images/market.jpg'?'images/market.jpg':route==='/analytics-ui.js'?'analytics-ui.js':route==='/registration-ui.js'?'registration-ui.js':route==='/inventory-import-ui.js'?'inventory-import-ui.js':route==='/'?'index.html':null;if(!name)return json(res,404,{error:'No encontrado'});res.writeHead(200,{'Content-Type':name.endsWith('.js')?'text/javascript; charset=utf-8':name.endsWith('.css')?'text/css; charset=utf-8':name.endsWith('.ttf')?'font/ttf':name.endsWith('.jpg')?'image/jpeg':'text/html; charset=utf-8','Cache-Control':'no-cache'});return res.end(readFileSync(path.join(root,'public',name)))}
  let body={};if(!['GET','HEAD'].includes(req.method)){if(req.headers.origin&&req.headers.origin!==`${req.headers['x-forwarded-proto']||'http'}://${req.headers.host}`)fail('Origen no permitido.',403);if(req.body&&typeof req.body==='object')body=req.body;else{let size=0;const chunks=[];for await(const c of req){size+=c.length;if(size>(route.startsWith('/api/restore')?4000000:route==='/api/inventory-import/preview'?3000000:100000))fail('Solicitud demasiado grande.',413);chunks.push(c)}try{body=JSON.parse(Buffer.concat(chunks).toString()||'{}')}catch{fail('Solicitud inválida.')}}}
  if(!body||typeof body!=='object'||Array.isArray(body))fail('Solicitud inválida.');
  const token=Object.fromEntries((req.headers.cookie||'').split(';').filter(x=>x.includes('=')).map(x=>x.trim().split('='))).session;
@@ -63,7 +72,7 @@ async function handler(req,res){
  if(route==='/api/login'&&req.method==='POST'){
  cleanupAttempts();const email=str(body.email).toLowerCase();const ip=req.socket.remoteAddress;const key=ip+email;const prev=attempts.get(key);if(prev&&prev.count>=10&&prev.until>Date.now())fail('Demasiados intentos. Espera 15 minutos.',429);
  if((pendingLogins.get(key)||0)>=10)fail('Demasiados accesos simultáneos a esta cuenta. Espera unos segundos.',429);pendingLogins.set(key,(pendingLogins.get(key)||0)+1);try{
- const u=(await db.prepare('SELECT * FROM users WHERE email=?').get(email));if(typeof body.password!=='string'||body.password.length>200||!(await passwordCheck(body.password,u?.password))){const latest=attempts.get(key);const a=latest&&latest.until>Date.now()?latest:{count:0,until:Date.now()+900000};a.count++;attempts.set(key,a);fail('Correo o contraseña incorrectos.',401)}
+ const u=(await db.prepare('SELECT * FROM users WHERE email=?').get(email));if(typeof body.password!=='string'||body.password.length>200||!(await passwordCheck(body.password,u?.password))){const latest=attempts.get(key);if(latest&&latest.until>Date.now()&&latest.count>=10)fail('Demasiados intentos. Espera 15 minutos.',429);const a=latest&&latest.until>Date.now()?latest:{count:0,until:Date.now()+900000};a.count++;attempts.set(key,a);fail('Correo o contraseña incorrectos.',401)}
  attempts.delete(key);(await db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now()));const t=randomBytes(32).toString('hex');(await db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(t,u.id,Date.now()+86400000));return json(res,200,{user:userView(u)},{'Set-Cookie':cookie(t)})}finally{const count=(pendingLogins.get(key)||1)-1;if(count)pendingLogins.set(key,count);else pendingLogins.delete(key)}}
  if(route==='/api/register'&&req.method==='POST'){
  cleanupAttempts();const ip=process.env.VERCEL?String(req.headers['x-forwarded-for']||req.socket.remoteAddress).split(',')[0].trim():req.socket.remoteAddress;
@@ -103,11 +112,15 @@ async function handler(req,res){
  if(route==='/api/password'&&req.method==='POST'){if(!(await passwordCheck(str(String(body.current||''),200),user.password)))fail('La contraseña actual no es correcta.');const p=str(body.password,200);if(p.length<10)fail('Usa al menos 10 caracteres.');const hash=await passwordHash(p);await transaction(async()=>{await db.prepare('UPDATE users SET password=? WHERE id=?').run(hash,user.id);await db.prepare('DELETE FROM sessions WHERE user_id=? AND token<>?').run(user.id,token);await ops.audit(db,user.id,'Contraseña cambiada',user.id,null,{otherSessionsClosed:true})});return json(res,200,{ok:true})}
  if(user.role!=='admin')fail('Solo el administrador puede realizar esta acción.',403);
  if(/^\/api\/audit\/\d+$/.test(route)&&req.method==='GET'){const event=await db.prepare('SELECT * FROM audit_log WHERE id=?').get(+route.split('/').pop());if(!event)fail('Evento no encontrado.',404);return json(res,200,event)}
+ if(route==='/api/bold'&&req.method==='GET'){await processPendingBold();return json(res,200,await bold.boldState(db))}
  if(route==='/api/operations'&&req.method==='GET')return json(res,200,await ops.operationsState(db));
  if(route==='/api/day-report'&&req.method==='GET')return json(res,200,await ops.dayReport(db,url.searchParams.get('day')));
  if(route==='/api/backup'&&req.method==='POST')return json(res,200,await createBackup(db,user.id,body.password));
  if(route==='/api/restore/preview'&&req.method==='POST')return json(res,200,await previewRestore(db,body.backup,body.password));
  const actions={
+  '/api/bold/reference':()=>bold.createBoldReference(db,user.id,int(body.invoice_id,1),body.amount),
+  '/api/bold/assign':()=>bold.assignBold(db,user.id,str(body.payment_id,100),body.invoice_id),
+  '/api/bold/retry':()=>bold.retryBold(db,str(body.payment_id,100)),
   '/api/suppliers':()=>ops.supplier(db,user.id,body),
   '/api/purchases':()=>ops.purchase(db,user.id,body),
   '/api/payments':()=>ops.payInvoice(db,user.id,ops.integer(body.invoice_id,1),body),
@@ -164,5 +177,7 @@ async function handler(req,res){
 }
 const portIndex=process.argv.indexOf('--port');
 const port=Number(process.env.PORT||(portIndex>=0?process.argv[portIndex+1]:3000));
+let boldWorker,boldRequested=false;
+export function processPendingBold(){boldRequested=true;if(!boldWorker)boldWorker=(async()=>{for(let batch=0;batch<5&&boldRequested;batch++){boldRequested=false;const result=await bold.processBoldInbox(db,20);if(result.processed===20)boldRequested=true}})().finally(()=>{boldWorker=null});return boldWorker}
 export default handler;
 if(!process.env.VERCEL){const server=http.createServer(handler);server.listen(port,process.env.HOST||'0.0.0.0',()=>console.log(`La Esquina: http://localhost:${port}`));}
