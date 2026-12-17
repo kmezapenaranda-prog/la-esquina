@@ -59,3 +59,11 @@ Al confirmar los productos, el consumidor elige **Pedir entrega** o **Ya retiré
 Los administradores ven los pedidos pendientes directamente en **Resumen → Pedidos por entregar**, con nombre, productos, cantidades y ubicación. También disponen de la sección Pedidos, que conserva las entregas completadas. Todos los administradores con la aplicación abierta reciben un aviso en pantalla al detectar un pedido nuevo; la comprobación se hace cada dos segundos mientras la pestaña está visible. El aviso también se muestra si hay un formulario abierto, sin reemplazarlo. No hay notificaciones push con el navegador cerrado, correo ni WhatsApp.
 
 Solo los administradores pueden cambiar **Pendiente → En preparación → Entregado**. Estas acciones no descuentan inventario, no generan cuentas ni registran pagos. El consumidor solo consulta sus propias entregas y su avance. Los estados y ubicaciones forman parte de los respaldos; las cuentas antiguas se tratan como productos retirados, sin pedidos pendientes inventados.
+
+## Vaciar la tienda conservando usuarios
+
+En PostgreSQL, Gestión → Respaldo y auditoría → Vaciar tienda y conservar usuarios muestra los conteos actuales y exige escribir VACIAR TIENDA. Solo un administrador puede hacerlo. La revisión caduca si cambian los datos. La eliminación se ejecuta en una transacción exclusiva y no ocurre al desplegar ni al iniciar el servidor.
+
+Borra inventario, categorías internas, movimientos, cuentas, pedidos, abonos, compras, proveedores, devoluciones, gastos, pérdidas, cierres, importaciones y los pagos y eventos Bold guardados. Conserva usuarios, contraseñas, sesiones, invitaciones, configuración y comprobantes técnicos de idempotencia para impedir que reintentos antiguos reconstruyan cuentas. Deja un único registro de auditoría de la limpieza, con conteos sin contenido comercial. Las secuencias PostgreSQL no se reinician para evitar que una solicitud antigua afecte un registro nuevo.
+
+Los pagos Bold anteriores al instante de la limpieza se ignoran al recibirlos y no se pueden recuperar desde el respaldo de Bold. El dinero y el historial que mantiene Bold no se modifican. Para recuperar información borrada se necesita un respaldo externo compatible. Los archivos exportados o copias guardadas fuera del sistema no se borran.

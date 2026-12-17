@@ -1,3 +1,4 @@
+import {resetBusiness,resetPreview} from './reset-business.mjs';
 import {ensureDeliverySchema,deliveryChoice,updateDelivery} from './delivery.mjs';
 import {lookupBoldPayment,fetchBoldNotifications} from './bold-lookup.mjs';
 import * as bold from './bold.mjs';
@@ -122,9 +123,11 @@ async function handler(req,res){
  if(route==='/api/bold'&&req.method==='GET'){await processPendingBold();return json(res,200,await bold.boldState(db))}
  if(route==='/api/operations'&&req.method==='GET')return json(res,200,await ops.operationsState(db));
  if(route==='/api/day-report'&&req.method==='GET')return json(res,200,await ops.dayReport(db,url.searchParams.get('day')));
+ if(route==='/api/reset/preview'&&req.method==='GET')return json(res,200,await db.transaction(()=>resetPreview(db),{exclusive:true}));
  if(route==='/api/backup'&&req.method==='POST')return json(res,200,await createBackup(db,user.id,body.password));
  if(route==='/api/restore/preview'&&req.method==='POST')return json(res,200,await previewRestore(db,body.backup,body.password));
  const actions={
+  '/api/reset/commit':()=>resetBusiness(db,user.id,body),
   '/api/delivery/status':()=>updateDelivery(db,user.id,body),
   '/api/bold/reference':()=>bold.createBoldReference(db,user.id,int(body.invoice_id,1),body.amount),
   '/api/bold/assign':()=>bold.assignBold(db,user.id,str(body.payment_id,100),body.invoice_id),
