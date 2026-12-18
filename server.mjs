@@ -1,3 +1,4 @@
+import {registrationIdentityStatus} from './name-matching.mjs';
 import {ensurePayrollSchema,normalizeDocument,payrollState,previewPayrollRoster,commitPayrollRoster,editPayrollPerson,addPayrollPerson,payrollPreview,savePayrollReport} from './payroll.mjs';
 import {payrollWorkbook} from './excel.mjs';
 import {ensurePhotoSchema,savePhoto} from './product-photos.mjs';
@@ -61,7 +62,7 @@ async function handler(req,res){
  try{
  const url=new URL(req.url,'http://localhost');const route=url.pathname;
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');
- res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'");
+ res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'");
  if(route==='/api/bold/webhook'){
   res.once('finish',()=>console.info('Bold webhook delivery',JSON.stringify({status:res.statusCode,signaturePresent:typeof req.headers['x-bold-signature']==='string',accepted:Boolean(req.boldReceived)})));
   if(req.method!=='POST')return json(res,405,{error:'Usa POST para notificaciones Bold.'},{Allow:'POST'});
@@ -93,9 +94,10 @@ async function handler(req,res){
  const supplied=typeof body.invitation==='string'?body.invitation:'';
  if(!invitation||!/^[a-f0-9]{64}$/.test(supplied)||supplied.length!==invitation.value.length||!timingSafeEqual(Buffer.from(supplied),Buffer.from(invitation.value)))reject('La invitación no es válida. Pide a la tienda su QR o enlace de registro.');
  const document=normalizeDocument(body.document);
- const registered=await db.prepare('SELECT id FROM users WHERE document=? OR id IN (SELECT user_id FROM payroll_people WHERE document=?) LIMIT 1').get(document,document);
- if(route==='/api/register-check'){const checkKey='document-check:'+ip;const previousCheck=attempts.get(checkKey);if(previousCheck&&previousCheck.until>Date.now()&&previousCheck.count>=500)fail('Demasiadas consultas. Espera unos minutos.',429);attempts.set(checkKey,{count:previousCheck&&previousCheck.until>Date.now()?previousCheck.count+1:1,until:Date.now()+900000});return json(res,200,{registered:Boolean(registered)})}
+ const identity=await registrationIdentityStatus(db,document,body.name);const registered=identity.registered;
+ if(route==='/api/register-check'){const checkKey='document-check:'+ip;const previousCheck=attempts.get(checkKey);if(previousCheck&&previousCheck.until>Date.now()&&previousCheck.count>=500)fail('Demasiadas consultas. Espera unos minutos.',429);attempts.set(checkKey,{count:previousCheck&&previousCheck.until>Date.now()?previousCheck.count+1:1,until:Date.now()+900000});return json(res,200,identity)}
  if(registered)fail('Esta cédula ya tiene una cuenta. Inicia sesión con tu correo.',409);
+ if(identity.needs_review)fail('Encontramos una posible cuenta existente con ese nombre. Inicia sesión o pide al administrador vincular tu cédula; no crees otra cuenta.',409);
  const name=str(body.name),email=str(body.email).toLowerCase();
  if(name.length<2)fail('Escribe tu nombre completo.');
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail('Escribe un correo electrónico válido.');

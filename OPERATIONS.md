@@ -85,3 +85,7 @@ El cobro mensual toma el saldo actual de las cuentas emitidas en el mes elegido 
 Los cierres y el padrón son privados para administradores y se incluyen en el respaldo. El vaciado de datos comerciales también los elimina; las cuentas de usuario y sus cédulas de acceso se conservan.
 
 La ventana de fotos incluye **Tomar foto** (captura nativa con preferencia por cámara trasera) y **Elegir de la galería**. La apertura de cámara depende del navegador y el dispositivo; en computadores puede abrir el selector de archivos. La cámara se solicita únicamente al pulsar el botón. Las fotos se guardan después de pulsar Guardar foto.
+
+El registro comprueba primero cédula y luego nombre antes de pedir correo y contraseña. Las cuentas antiguas sin cédula se comparan por al menos dos palabras, sin tildes, admitiendo apellidos adicionales, distinto orden y un error pequeño. Una posible coincidencia detiene la creación hasta revisión del administrador. En Talento Humano, Revisar coincidencias muestra las sugerencias; el administrador verifica la cédula antes de vincular. Nunca se fusionan cuentas automáticamente por nombre.
+
+Las fotos usan decodificación alternativa para navegadores sin createImageBitmap, compresión WebP/JPEG y reducción progresiva hasta 200 KB. La selección muestra una vista previa; HEIC solo funciona si el navegador puede decodificarlo.
