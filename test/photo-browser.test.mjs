@@ -9,9 +9,9 @@ test('automatic enhancement lifts dark exposure, preserves transparent pixels an
  const pixels=new Uint8ClampedArray([65,65,65,255,255,255,255,255,20,30,40,0]);context.enhanceProductPixels(pixels);
  assert.ok(pixels[0]>65&&pixels[0]<100);assert.deepEqual([...pixels.slice(4,8)],[255,255,255,255]);assert.deepEqual([...pixels.slice(8)],[20,30,40,0]);
 });
-test('square crop fills every output pixel and centers portrait and landscape images',async()=>{
- for(const [width,height,sx,sy,side] of [[1200,800,200,0,800],[800,1200,0,200,800]]){
- let closed=0,crops=0,edits=0;const context={createImageBitmap:async()=>({width,height,close(){closed++}}),document:{addEventListener(){},createElement(){return {getContext:()=>({fillRect(){},drawImage(...args){if(args.length===9){crops++;assert.deepEqual(args.slice(1),[sx,sy,side,side,0,0,800,800])}},getImageData(){return {data:new Uint8ClampedArray(width*height*4)}},putImageData(){edits++}}),toBlob(resolve,mime){resolve({type:mime,size:100000})}}}}};vm.createContext(context);vm.runInContext(source,context);await context.compressProductPhoto({name:'foto.jpg',type:'image/jpeg',size:1000000},{enhance:true});assert.equal(crops,1);assert.equal(edits,1);assert.equal(closed,1);
+test('photo output follows landscape and portrait proportions without cropping content',async()=>{
+ for(const [width,height,outWidth,outHeight] of [[1200,800,800,533],[800,1200,533,800]]){
+ let closed=0,crops=0,edits=0;const context={createImageBitmap:async()=>({width,height,close(){closed++}}),document:{addEventListener(){},createElement(){return {getContext:()=>({fillRect(){},drawImage(...args){if(args.length===9){crops++;assert.deepEqual(args.slice(1),[0,0,width,height,0,0,outWidth,outHeight])}},getImageData(){return {data:new Uint8ClampedArray(width*height*4)}},putImageData(){edits++}}),toBlob(resolve,mime){resolve({type:mime,size:100000})}}}}};vm.createContext(context);vm.runInContext(source,context);await context.compressProductPhoto({name:'foto.jpg',type:'image/jpeg',size:1000000},{enhance:true});assert.equal(crops,1);assert.equal(edits,1);assert.equal(closed,1);
  }
 });
 test('white margins are trimmed and a completely white image keeps its full dimensions',()=>{
