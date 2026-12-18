@@ -13,3 +13,7 @@ test('public identity review uses roster and supplied names without exposing acc
  assert.deepEqual(await registrationIdentityStatus(db,'123456','Otra Persona'),{registered:false,needs_review:true});
  assert.ok(!JSON.stringify(await registrationIdentityStatus(db,'123456')).includes('private'));
 });
+test('an already linked document never asks for a name or loads name candidates',async()=>{
+ const db={prepare(){return {get:async()=>({id:7}),all:async()=>{throw Error('must not search names')}}}};
+ assert.deepEqual(await registrationIdentityStatus(db,'123456'),{registered:true,needs_review:false});
+});
