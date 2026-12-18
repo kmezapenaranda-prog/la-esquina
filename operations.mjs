@@ -49,7 +49,7 @@ export async function mutate(db,actor,key,action,body,fn){
    const receipt=await db.prepare('SELECT * FROM operation_receipts WHERE id=?').get(key);if(receipt)return replay(receipt);
    const result=await fn();
    await db.prepare('INSERT INTO operation_receipts VALUES(?,?,?,?,?)').run(key,actor,fingerprint,JSON.stringify(result),now());return result;
-  },{exclusive:['/api/restore/commit','/api/reset/commit'].includes(action)});
+  },{exclusive:['/api/restore/commit','/api/reset/commit','/api/payroll/roster/commit','/api/payroll/person','/api/payroll/reports'].includes(action)});
  })();
  inflightOperations.set(key,operation);
  try{return await operation.promise}finally{if(inflightOperations.get(key)===operation)inflightOperations.delete(key)}

@@ -67,3 +67,19 @@ En PostgreSQL, Gestión → Respaldo y auditoría → Vaciar tienda y conservar 
 Borra inventario, categorías internas, movimientos, cuentas, pedidos, abonos, compras, proveedores, devoluciones, gastos, pérdidas, cierres, importaciones y los pagos y eventos Bold guardados. Conserva usuarios, contraseñas, sesiones, invitaciones, configuración y comprobantes técnicos de idempotencia para impedir que reintentos antiguos reconstruyan cuentas. Deja un único registro de auditoría de la limpieza, con conteos sin contenido comercial. Las secuencias PostgreSQL no se reinician para evitar que una solicitud antigua afecte un registro nuevo.
 
 Los pagos Bold anteriores al instante de la limpieza se ignoran al recibirlos y no se pueden recuperar desde el respaldo de Bold. El dinero y el historial que mantiene Bold no se modifican. Para recuperar información borrada se necesita un respaldo externo compatible. Los archivos exportados o copias guardadas fuera del sistema no se borran.
+
+## Fotos de productos (1.8)
+
+En Inventario, el administrador tiene un botón Foto por producto. Puede cargar, reemplazar o retirar una imagen. El navegador reduce JPG, PNG o WebP a 800 píxeles como máximo y hasta 200 KB. El servidor comprueba tamaño, formato y permisos; conserva la foto en la base de datos, sin depender del disco temporal de Vercel ni de un servicio adicional. Los consumidores ven las fotos en el catálogo. Los respaldos incluyen las fotos y mantienen su límite de 2 MB; para una recuperación completa cuando el volumen supere ese límite usa el respaldo de PostgreSQL del proveedor.
+
+## Talento Humano y registro por cédula (1.8)
+
+Talento Humano permite importar el padrón desde Excel, revisar coincidencias con usuarios existentes y vincular cada cédula a una sola cuenta. Lee Tipo Documento, Documento, Nombre y Empresa, incluidos los bloques lado a lado y encabezados repetidos del archivo de noviembre. Ignora Valor y las filas de totales: importar el padrón no crea deudas ni cuentas de acceso. Repetir una importación actualiza la persona por su cédula, sin duplicarla. La revisión vence a los 15 minutos o si cambia el padrón. Las coincidencias de nombres se sugieren y el administrador confirma el usuario correspondiente; no se fusionan cuentas solo por un nombre.
+
+Al registrarse mediante QR/invitación, la persona primero escribe su cédula. Si ya está vinculada a una cuenta, se le ofrece iniciar sesión sin revelar el correo o los datos de ese usuario. Si no tiene cuenta, completa nombre, correo y contraseña; el servidor aplica una restricción única de cédula y correo, incluso con registros simultáneos. Si estaba en el padrón sin vincular, su nueva cuenta queda asociada a esa fila. Esto comprueba registros internos; no valida la identidad ante una autoridad. Revisa los vínculos y la autorización de descuentos con Talento Humano antes de usar un cierre para nómina.
+
+Para cuentas antiguas sin cédula, importa primero el padrón y revisa/vincula usuarios antes de repartir el QR. También puedes Agregar colaborador y corregir su Empresa. Revisa etiquetas como OPS o PRACTICANTE antes de tratarlas como empleadores.
+
+El cobro mensual toma el saldo actual de las cuentas emitidas en el mes elegido en Bogotá, descontando los abonos y devoluciones existentes. No arrastra deudas de otros meses. Las personas sin padrón vinculado aparecen como excluidas y requieren revisión explícita. Guardar el cierre conserva una instantánea; no puede crearse un cierre superpuesto para la misma empresa y mes, ni cambiar silenciosamente uno guardado. El Excel usa los campos Tipo Documento, Documento, Nombre, Valor y Empresa, con un bloque y total por empresa. Descargarlo no registra abonos, no comunica datos a terceros ni ejecuta descuentos de nómina.
+
+Los cierres y el padrón son privados para administradores y se incluyen en el respaldo. El vaciado de datos comerciales también los elimina; las cuentas de usuario y sus cédulas de acceso se conservan.

@@ -29,7 +29,7 @@ test('QR decodes to the invitation and self-registration always creates an isola
  const decoded=jsQR(new Uint8ClampedArray(image.data),image.width,image.height);
  assert.equal(decoded.data,share.data.url);assert.ok(share.data.url.startsWith(base+'/#registro?invitacion='));
  const invitation=new URLSearchParams(new URL(share.data.url).hash.split('?')[1]).get('invitacion');
- const body={invitation,name:'  Nuevo Consumidor  ',email:' NUEVO@example.com ',password:'UnaClavePersonal2026!',confirmPassword:'UnaClavePersonal2026!',role:'admin'};
+ const body={invitation,document:'10000001',name:'  Nuevo Consumidor  ',email:' NUEVO@example.com ',password:'UnaClavePersonal2026!',confirmPassword:'UnaClavePersonal2026!',role:'admin'};
  assert.equal((await api('register','POST',{...body,invitation:'mal'})).status,400);
  assert.equal((await api('register','POST',{...body,invitation:'é'.repeat(64)})).status,400);
  assert.equal((await api('register','POST',{...body,confirmPassword:'OtraClavePersonal'})).status,400);
@@ -46,7 +46,7 @@ test('QR decodes to the invitation and self-registration always creates an isola
  assert.equal((await api('register','POST',body)).status,409);
  assert.equal((await api('login','POST',{email:'nuevo@example.com',password:body.password})).status,200);
  assert.equal((await api('registration','GET',null,admin)).data.url,share.data.url);
- const duplicate={...body,email:'duplicado@example.com'};
+ const duplicate={...body,document:'10000002',email:'duplicado@example.com'};
  const simultaneous=await Promise.all([api('register','POST',duplicate),api('register','POST',duplicate)]);
  assert.deepEqual(simultaneous.map(r=>r.status).sort(),[201,409]);
  const users=(await api('state','GET',null,admin)).data.users;

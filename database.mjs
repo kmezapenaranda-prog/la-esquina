@@ -32,7 +32,7 @@ export async function openDatabase({ directory, url = process.env.DATABASE_URL }
           get: async (...args) => (await query(sql,args)).rows[0],
           all: async (...args) => (await query(sql,args)).rows,
           run: async (...args) => {
-            const returnsId = /^INSERT INTO (users|categories|products|invoices|invoice_lines|movements|payments|suppliers|purchases|purchase_lines|purchase_payments|expenses|returns|losses|audit_log)\b/i.test(sql);
+            const returnsId = /^INSERT INTO (users|categories|products|invoices|invoice_lines|movements|payments|suppliers|purchases|purchase_lines|purchase_payments|expenses|returns|losses|audit_log|payroll_people|payroll_reports)\b/i.test(sql);
             const result = await query(sql + (returnsId ? ' RETURNING id' : ''), args);
             return { changes: result.rowCount, lastInsertRowid: result.rows[0]?.id };
           }

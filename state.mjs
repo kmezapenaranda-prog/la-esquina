@@ -4,7 +4,7 @@ export async function readState(db,user){
  if(db.dialect==='postgres'){
   data=await db.prepare(`WITH viewer AS (SELECT ?::integer uid,?::boolean admin)
    SELECT
-    COALESCE((SELECT jsonb_agg(p ORDER BY p.id) FROM products p WHERE active=1),'[]') products,
+    COALESCE((SELECT jsonb_agg(p ORDER BY p.id) FROM (SELECT p.*,(SELECT version FROM product_photos f WHERE f.product_id=p.id) photo_version FROM products p WHERE active=1) p),'[]') products,
     COALESCE((SELECT jsonb_agg(q ORDER BY q.id DESC) FROM (SELECT i.*,u.name consumer FROM invoices i JOIN users u ON u.id=i.user_id CROSS JOIN viewer v WHERE v.admin OR i.user_id=v.uid) q),'[]') invoices,
     COALESCE((SELECT jsonb_agg(l ORDER BY l.id) FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id CROSS JOIN viewer v WHERE v.admin OR i.user_id=v.uid),'[]') lines,
     COALESCE((SELECT jsonb_agg(q ORDER BY q.id) FROM (SELECT p.id,p.invoice_id,p.amount,p.method,p.note,p.created,p.legacy FROM payments p JOIN invoices i ON i.id=p.invoice_id CROSS JOIN viewer v WHERE v.admin OR i.user_id=v.uid) q),'[]') payments,
@@ -12,7 +12,7 @@ export async function readState(db,user){
     COALESCE((SELECT jsonb_agg(q ORDER BY q.id) FROM (SELECT u.id,u.name,u.email,u.role FROM users u CROSS JOIN viewer v WHERE v.admin OR u.id=v.uid) q),'[]') users`).get(user.id,user.role==='admin');
  }else{
   const scope=user.role==='admin'?'':' WHERE i.user_id=?',args=user.role==='admin'?[]:[user.id];
-  data={products:await db.prepare('SELECT * FROM products WHERE active=1 ORDER BY id').all(),
+  data={products:await db.prepare('SELECT p.*,(SELECT version FROM product_photos f WHERE f.product_id=p.id) photo_version FROM products p WHERE active=1 ORDER BY id').all(),
    invoices:await db.prepare('SELECT i.*,u.name consumer FROM invoices i JOIN users u ON u.id=i.user_id'+scope+' ORDER BY i.id DESC').all(...args),
    lines:await db.prepare('SELECT l.* FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id'+scope+' ORDER BY l.id').all(...args),
    payments:await db.prepare('SELECT p.id,p.invoice_id,p.amount,p.method,p.note,p.created,p.legacy FROM payments p JOIN invoices i ON i.id=p.invoice_id'+scope+' ORDER BY p.id').all(...args),

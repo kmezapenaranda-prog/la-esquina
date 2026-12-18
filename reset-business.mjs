@@ -1,5 +1,5 @@
 import {audit,fail} from './operations.mjs';
-const tables=['inventory_imports','bold_references','bold_events','bold_payments','returns','payments','movements','invoice_lines','invoices','purchase_payments','purchase_lines','purchases','losses','expenses','day_closures','suppliers','products','categories','audit_log'];
+const tables=['payroll_reports','payroll_imports','payroll_people','product_photos','inventory_imports','bold_references','bold_events','bold_payments','returns','payments','movements','invoice_lines','invoices','purchase_payments','purchase_lines','purchases','losses','expenses','day_closures','suppliers','products','categories','audit_log'];
 export async function resetPreview(db){const counts={};for(const table of tables)counts[table]=(await db.prepare(`SELECT COUNT(*) count FROM ${table}`).get()).count;return {counts,revision:(await db.prepare("SELECT value FROM settings WHERE key='data_revision'").get()).value,users:(await db.prepare('SELECT COUNT(*) count FROM users').get()).count}}
 export async function resetBusiness(db,actor,body){
  if(body.confirmation!=='VACIAR TIENDA')fail('Escribe VACIAR TIENDA para confirmar.');

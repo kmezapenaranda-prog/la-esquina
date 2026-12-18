@@ -1,3 +1,6 @@
+import {ensurePayrollSchema,normalizeDocument,payrollState,previewPayrollRoster,commitPayrollRoster,editPayrollPerson,addPayrollPerson,payrollPreview,savePayrollReport} from './payroll.mjs';
+import {payrollWorkbook} from './excel.mjs';
+import {ensurePhotoSchema,savePhoto} from './product-photos.mjs';
 import {resetBusiness,resetPreview} from './reset-business.mjs';
 import {ensureDeliverySchema,deliveryChoice,updateDelivery} from './delivery.mjs';
 import {lookupBoldPayment,fetchBoldNotifications} from './bold-lookup.mjs';
@@ -26,6 +29,8 @@ await ensureInventoryImportSchema(db);
 await ops.ensureOperationsSchema(db);
 await bold.ensureBoldSchema(db);
 await ensureDeliverySchema(db);
+await ensurePhotoSchema(db);
+await ensurePayrollSchema(db);
 if(!await db.prepare('SELECT value FROM settings WHERE key=?').get('data_revision'))await db.prepare('INSERT INTO settings(key,value) VALUES(?,?)').run('data_revision','1');
 if(!(await db.prepare('SELECT value FROM settings WHERE key=?').get('registration_invitation'))){await db.prepare('INSERT INTO settings(key,value) VALUES(?,?)').run('registration_invitation',randomBytes(32).toString('hex'));}
 if(!(await db.prepare('SELECT id FROM users LIMIT 1').get())){
@@ -67,8 +72,8 @@ async function handler(req,res){
  }
  if(route==='/api/config'&&req.method==='GET')return json(res,200,{demo:!process.env.VERCEL});
  if(route==='/api/health'&&req.method==='GET')return json(res,200,{app:'la-esquina',ok:true});
- if(!route.startsWith('/api/')){const name=route==='/delivery-ui.js'?'delivery-ui.js':route==='/bold-ui.js'?'bold-ui.js':route==='/live-sync.js'?'live-sync.js':route==='/operations-ui.js'?'operations-ui.js':route==='/app.js'?'app.js':route==='/style.css'?'style.css':route==='/coral.css'?'coral.css':/^\/fonts\/(?:fonts\.css|coral-\d+\.ttf)$/.test(route)?route.slice(1):route==='/images/market.jpg'?'images/market.jpg':route==='/analytics-ui.js'?'analytics-ui.js':route==='/registration-ui.js'?'registration-ui.js':route==='/inventory-import-ui.js'?'inventory-import-ui.js':route==='/'?'index.html':null;if(!name)return json(res,404,{error:'No encontrado'});res.writeHead(200,{'Content-Type':name.endsWith('.js')?'text/javascript; charset=utf-8':name.endsWith('.css')?'text/css; charset=utf-8':name.endsWith('.ttf')?'font/ttf':name.endsWith('.jpg')?'image/jpeg':'text/html; charset=utf-8','Cache-Control':'no-cache'});return res.end(readFileSync(path.join(root,'public',name)))}
- let body={};if(!['GET','HEAD'].includes(req.method)){if(req.headers.origin&&req.headers.origin!==`${req.headers['x-forwarded-proto']||'http'}://${req.headers.host}`)fail('Origen no permitido.',403);if(req.body&&typeof req.body==='object')body=req.body;else{let size=0;const chunks=[];for await(const c of req){size+=c.length;if(size>(route.startsWith('/api/restore')?4000000:route==='/api/inventory-import/preview'?3000000:100000))fail('Solicitud demasiado grande.',413);chunks.push(c)}try{body=JSON.parse(Buffer.concat(chunks).toString()||'{}')}catch{fail('Solicitud inválida.')}}}
+ if(!route.startsWith('/api/')){const name=route==='/payroll-ui.js'?'payroll-ui.js':route==='/product-photos-ui.js'?'product-photos-ui.js':route==='/delivery-ui.js'?'delivery-ui.js':route==='/bold-ui.js'?'bold-ui.js':route==='/live-sync.js'?'live-sync.js':route==='/operations-ui.js'?'operations-ui.js':route==='/app.js'?'app.js':route==='/style.css'?'style.css':route==='/coral.css'?'coral.css':/^\/fonts\/(?:fonts\.css|coral-\d+\.ttf)$/.test(route)?route.slice(1):route==='/images/market.jpg'?'images/market.jpg':route==='/analytics-ui.js'?'analytics-ui.js':route==='/registration-ui.js'?'registration-ui.js':route==='/inventory-import-ui.js'?'inventory-import-ui.js':route==='/'?'index.html':null;if(!name)return json(res,404,{error:'No encontrado'});res.writeHead(200,{'Content-Type':name.endsWith('.js')?'text/javascript; charset=utf-8':name.endsWith('.css')?'text/css; charset=utf-8':name.endsWith('.ttf')?'font/ttf':name.endsWith('.jpg')?'image/jpeg':'text/html; charset=utf-8','Cache-Control':'no-cache'});return res.end(readFileSync(path.join(root,'public',name)))}
+ let body={};if(!['GET','HEAD'].includes(req.method)){if(req.headers.origin&&req.headers.origin!==`${req.headers['x-forwarded-proto']||'http'}://${req.headers.host}`)fail('Origen no permitido.',403);if(req.body&&typeof req.body==='object')body=req.body;else{let size=0;const chunks=[];for await(const c of req){size+=c.length;if(size>(/^\/api\/products\/\d+\/photo$/.test(route)?300000:route.startsWith('/api/payroll/roster')?3000000:route.startsWith('/api/restore')?4000000:route==='/api/inventory-import/preview'?3000000:100000))fail('Solicitud demasiado grande.',413);chunks.push(c)}try{body=JSON.parse(Buffer.concat(chunks).toString()||'{}')}catch{fail('Solicitud inválida.')}}}
  if(!body||typeof body!=='object'||Array.isArray(body))fail('Solicitud inválida.');
  const token=Object.fromEntries((req.headers.cookie||'').split(';').filter(x=>x.includes('=')).map(x=>x.trim().split('='))).session;
  let user=token?(await db.prepare("SELECT u.*,(SELECT value FROM settings WHERE key='data_revision') revision FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.token=? AND s.expires>?").get(token,Date.now())):null;
@@ -79,7 +84,7 @@ async function handler(req,res){
  if((pendingLogins.get(key)||0)>=10)fail('Demasiados accesos simultáneos a esta cuenta. Espera unos segundos.',429);pendingLogins.set(key,(pendingLogins.get(key)||0)+1);try{
  const u=(await db.prepare('SELECT * FROM users WHERE email=?').get(email));if(typeof body.password!=='string'||body.password.length>200||!(await passwordCheck(body.password,u?.password))){const latest=attempts.get(key);if(latest&&latest.until>Date.now()&&latest.count>=10)fail('Demasiados intentos. Espera 15 minutos.',429);const a=latest&&latest.until>Date.now()?latest:{count:0,until:Date.now()+900000};a.count++;attempts.set(key,a);fail('Correo o contraseña incorrectos.',401)}
  attempts.delete(key);(await db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now()));const t=randomBytes(32).toString('hex');(await db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(t,u.id,Date.now()+86400000));return json(res,200,{user:userView(u)},{'Set-Cookie':cookie(t)})}finally{const count=(pendingLogins.get(key)||1)-1;if(count)pendingLogins.set(key,count);else pendingLogins.delete(key)}}
- if(route==='/api/register'&&req.method==='POST'){
+ if(['/api/register','/api/register-check'].includes(route)&&req.method==='POST'){
  cleanupAttempts();const ip=process.env.VERCEL?String(req.headers['x-forwarded-for']||req.socket.remoteAddress).split(',')[0].trim():req.socket.remoteAddress;
  const key='registration:'+ip, previous=attempts.get(key);
  if(previous&&previous.count>=20&&previous.until>Date.now())fail('Demasiados intentos fallidos. Espera 15 minutos y vuelve a intentar.',429);
@@ -87,6 +92,10 @@ async function handler(req,res){
  const invitation=await db.prepare('SELECT value FROM settings WHERE key=?').get('registration_invitation');
  const supplied=typeof body.invitation==='string'?body.invitation:'';
  if(!invitation||!/^[a-f0-9]{64}$/.test(supplied)||supplied.length!==invitation.value.length||!timingSafeEqual(Buffer.from(supplied),Buffer.from(invitation.value)))reject('La invitación no es válida. Pide a la tienda su QR o enlace de registro.');
+ const document=normalizeDocument(body.document);
+ const registered=await db.prepare('SELECT id FROM users WHERE document=? OR id IN (SELECT user_id FROM payroll_people WHERE document=?) LIMIT 1').get(document,document);
+ if(route==='/api/register-check'){const checkKey='document-check:'+ip;const previousCheck=attempts.get(checkKey);if(previousCheck&&previousCheck.until>Date.now()&&previousCheck.count>=500)fail('Demasiadas consultas. Espera unos minutos.',429);attempts.set(checkKey,{count:previousCheck&&previousCheck.until>Date.now()?previousCheck.count+1:1,until:Date.now()+900000});return json(res,200,{registered:Boolean(registered)})}
+ if(registered)fail('Esta cédula ya tiene una cuenta. Inicia sesión con tu correo.',409);
  const name=str(body.name),email=str(body.email).toLowerCase();
  if(name.length<2)fail('Escribe tu nombre completo.');
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail('Escribe un correo electrónico válido.');
@@ -95,17 +104,19 @@ async function handler(req,res){
  const hash=await passwordHash(body.password);
  const session=randomBytes(32).toString('hex');
  const created=await transaction(async()=>{
-   const result=await db.prepare('INSERT INTO users(name,email,password,role) VALUES(?,?,?,?)').run(name,email,hash,'consumer');
+   const result=await db.prepare('INSERT INTO users(name,email,password,role,document) VALUES(?,?,?,?,?)').run(name,email,hash,'consumer',document);
    const id=Number(result.lastInsertRowid);
+   await db.prepare('UPDATE payroll_people SET user_id=? WHERE document=? AND user_id IS NULL').run(id,document);
    await db.prepare('INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)').run(session,id,Date.now()+86400000);
    await ops.audit(db,id,'Autorregistro de consumidor',id,null,{name,email,role:'consumer'});return {id,name,email,role:'consumer'};
  });
  attempts.delete(key);return json(res,201,{user:created},{'Set-Cookie':cookie(session)});
  }
  if(!user)fail('Inicia sesión para continuar.',401);
+ if(/^\/api\/product-photos\/\d+$/.test(route)&&req.method==='GET'){const photo=await db.prepare('SELECT mime,base64,version FROM product_photos WHERE product_id=?').get(+route.split('/').pop());if(!photo)return json(res,404,{error:'Foto no disponible'});const bytes=Buffer.from(photo.base64,'base64');res.writeHead(200,{'Content-Type':photo.mime,'Content-Length':bytes.length,'Cache-Control':'private, max-age=0, must-revalidate','Content-Security-Policy':"default-src 'none'; sandbox"});return res.end(bytes)}
  if(route==='/api/logout'&&req.method==='POST'){(await db.prepare('DELETE FROM sessions WHERE token=?').run(token));return json(res,200,{ok:true},{'Set-Cookie':cookie('')})}
  if(route==='/api/state'&&req.method==='GET'){
- const revision='"state-v3-'+user.id+'-'+user.revision+'"';
+ const revision='"state-v4-'+user.id+'-'+user.revision+'"';
  if(req.headers['if-none-match']===revision){res.writeHead(304,{'ETag':revision,'Cache-Control':'private, no-cache'});return res.end()}
  const data=await readState(db,user);
  return json(res,200,{user:userView(user),...data,revision},{ETag:revision})}
@@ -117,16 +128,25 @@ async function handler(req,res){
  const result=await checkoutTransaction(async()=>{const ids=new Set();const lines=await Promise.all([...body.items].sort((a,b)=>a.id-b.id).map(async i=>{const id=int(i.id,1),q=int(i.quantity,1);if(ids.has(id))fail('Producto duplicado.');ids.add(id);const p=(await db.prepare('SELECT * FROM products WHERE id=? AND active=1'+(db.dialect==='postgres'?' FOR UPDATE':'')).get(id));if(!p)fail('Producto no disponible.');if(p.stock<q)fail(`No hay suficientes unidades de ${p.name}.`);return {...p,quantity:q}}));const total=lines.reduce((s,p)=>s+p.price*p.quantity,0);int(total);const date=new Date().toISOString();const id=Number((await db.prepare('INSERT INTO invoices(user_id,created,total,original_total,fulfillment_mode,delivery_status,delivery_location,delivery_updated_at) VALUES(?,?,?,?,?,?,?,?)').run(uid,date,total,total,delivery.mode,delivery.status,delivery.location,delivery.mode==='delivery'?date:null)).lastInsertRowid);for(const p of lines){(await db.prepare('UPDATE products SET stock=stock-? WHERE id=?').run(p.quantity,p.id));(await db.prepare('INSERT INTO invoice_lines(invoice_id,product_id,name,quantity,price,unit_cost) VALUES(?,?,?,?,?,?)').run(id,p.id,p.name,p.quantity,p.price,p.unit_cost));(await db.prepare('INSERT INTO movements(product_id,actor_id,user_id,kind,quantity,note,created,invoice_id) VALUES(?,?,?,?,?,?,?,?)').run(p.id,user.id,uid,'Salida',p.quantity,delivery.mode==='delivery'?'Pedido de entrega: existencias reservadas':'Consumo registrado',date,id))}await ops.audit(db,user.id,'Consumo registrado',id,null,{user_id:uid,total,fulfillment_mode:delivery.mode,items:lines.map(p=>({id:p.id,quantity:p.quantity,price:p.price,unit_cost:p.unit_cost}))});return {id,total,fulfillment_mode:delivery.mode}});return json(res,201,result)}
  if(route==='/api/password'&&req.method==='POST'){if(!(await passwordCheck(str(String(body.current||''),200),user.password)))fail('La contraseña actual no es correcta.');const p=str(body.password,200);if(p.length<10)fail('Usa al menos 10 caracteres.');const hash=await passwordHash(p);await transaction(async()=>{await db.prepare('UPDATE users SET password=? WHERE id=?').run(hash,user.id);await db.prepare('DELETE FROM sessions WHERE user_id=? AND token<>?').run(user.id,token);await ops.audit(db,user.id,'Contraseña cambiada',user.id,null,{otherSessionsClosed:true})});return json(res,200,{ok:true})}
  if(user.role!=='admin')fail('Solo el administrador puede realizar esta acción.',403);
+ if(/^\/api\/products\/\d+\/photo$/.test(route)&&req.method==='POST')return json(res,200,await transaction(()=>savePhoto(db,user.id,+route.split('/')[3],body)));
  if(/^\/api\/audit\/\d+$/.test(route)&&req.method==='GET'){const event=await db.prepare('SELECT * FROM audit_log WHERE id=?').get(+route.split('/').pop());if(!event)fail('Evento no encontrado.',404);return json(res,200,event)}
  if(route==='/api/bold/recover'&&req.method==='POST'){const id=str(body.payment_id,100);const events=await fetchBoldNotifications(id);const result=await ops.mutate(db,user.id,body.request_key,route,{payment_id:id},()=>bold.recoverBoldEvents(db,user.id,id,events));await processPendingBold();return json(res,201,result)}
  if(route==='/api/bold/lookup'&&req.method==='GET')return json(res,200,await lookupBoldPayment(url.searchParams.get('payment_id')));
  if(route==='/api/bold'&&req.method==='GET'){await processPendingBold();return json(res,200,await bold.boldState(db))}
  if(route==='/api/operations'&&req.method==='GET')return json(res,200,await ops.operationsState(db));
  if(route==='/api/day-report'&&req.method==='GET')return json(res,200,await ops.dayReport(db,url.searchParams.get('day')));
+ if(route==='/api/payroll'&&req.method==='GET')return json(res,200,await payrollState(db));
+ if(route==='/api/payroll/roster/preview'&&req.method==='POST')return json(res,200,await transaction(()=>previewPayrollRoster(db,user.id,body)));
+ if(route==='/api/payroll/preview'&&req.method==='GET')return json(res,200,await db.transaction(()=>payrollPreview(db,url.searchParams.get('month'),url.searchParams.get('company')||''),{exclusive:true}));
+ if(/^\/api\/payroll\/reports\/\d+\.xlsx$/.test(route)&&req.method==='GET'){const r=await db.prepare('SELECT data FROM payroll_reports WHERE id=?').get(+route.split('/').pop().replace('.xlsx',''));if(!r)return json(res,404,{error:'Informe no encontrado'});const bytes=await payrollWorkbook(JSON.parse(r.data));res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename=cuenta-talento-humano.xlsx','Cache-Control':'no-store'});return res.end(bytes)}
  if(route==='/api/reset/preview'&&req.method==='GET')return json(res,200,await db.transaction(()=>resetPreview(db),{exclusive:true}));
  if(route==='/api/backup'&&req.method==='POST')return json(res,200,await createBackup(db,user.id,body.password));
  if(route==='/api/restore/preview'&&req.method==='POST')return json(res,200,await previewRestore(db,body.backup,body.password));
  const actions={
+  '/api/payroll/roster/commit':()=>commitPayrollRoster(db,user.id,body),
+  '/api/payroll/person-create':()=>addPayrollPerson(db,user.id,body),
+  '/api/payroll/person':()=>editPayrollPerson(db,user.id,body),
+  '/api/payroll/reports':()=>savePayrollReport(db,user.id,body),
   '/api/reset/commit':()=>resetBusiness(db,user.id,body),
   '/api/delivery/status':()=>updateDelivery(db,user.id,body),
   '/api/bold/reference':()=>bold.createBoldReference(db,user.id,int(body.invoice_id,1),body.amount),

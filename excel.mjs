@@ -49,3 +49,9 @@ export async function monthlyWorkbook(report) {
 export async function inventoryTemplate(){
  return writeExcelFile([sheet('Inventario',['Producto','Precio venta','Cantidad','Precio unitario'],[])]).toBuffer();
 }
+
+export async function payrollWorkbook(report){
+ const groups=[...new Set(report.rows.map(r=>r.company))];const columns=[],data=[];const header=[],title=[];const max=Math.max(0,...groups.map(c=>report.rows.filter(r=>r.company===c).length));for(let row=0;row<max;row++)data.push([]);
+ groups.forEach((company,index)=>{const offset=index*6,people=report.rows.filter(r=>r.company===company);title[offset]={value:company,type:String,fontWeight:'bold'};['Tipo Documento','Documento','Nombre','Valor','Empresa'].forEach((label,c)=>{header[offset+c]={value:label,type:String,fontWeight:'bold',backgroundColor:'#FDEBED'};columns[offset+c]={width:[18,20,42,18,30][c]}});people.forEach((p,r)=>{[p.document_type,p.document,p.name,p.amount,p.company].forEach((value,c)=>data[r][offset+c]={value,type:c===3?Number:String,...(c===3?{format:'#,##0'}:{})})});});const totals=[];groups.forEach((company,index)=>{totals[index*6+2]={value:'TOTAL',type:String,fontWeight:'bold'};totals[index*6+3]={value:report.rows.filter(r=>r.company===company).reduce((n,r)=>n+r.amount,0),type:Number,format:'#,##0',fontWeight:'bold'}});
+ const width=Math.max(5,groups.length*6-1);const pad=row=>Array.from({length:width},(_,i)=>row[i]||{value:'',type:String});return writeExcelFile([{sheet:report.month,data:[pad(title),pad(header),...data.map(pad),pad(totals)],columns,stickyRowsCount:2},sheet('Alcance',['Concepto','Detalle'],[['Mes',report.month],['Generado',report.created],['Total COP',report.total],['Alcance',report.scope],['Personas sin vincular excluidas',report.unlinked.length],['Estado','Informe guardado. No acredita pagos ni ejecuta descuentos de nómina.']])],{fontFamily:'Calibri',fontSize:11}).toBuffer();
+}
