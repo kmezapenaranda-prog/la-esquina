@@ -95,7 +95,7 @@ async function handler(req,res){
  if(!invitation||!/^[a-f0-9]{64}$/.test(supplied)||supplied.length!==invitation.value.length||!timingSafeEqual(Buffer.from(supplied),Buffer.from(invitation.value)))reject('La invitación no es válida. Pide a la tienda su QR o enlace de registro.');
  const document=normalizeDocument(body.document);
  const identity=await registrationIdentityStatus(db,document,body.name);const registered=identity.registered;
- if(route==='/api/register-check'){const checkKey='document-check:'+ip;const previousCheck=attempts.get(checkKey);if(previousCheck&&previousCheck.until>Date.now()&&previousCheck.count>=500)fail('Demasiadas consultas. Espera unos minutos.',429);attempts.set(checkKey,{count:previousCheck&&previousCheck.until>Date.now()?previousCheck.count+1:1,until:Date.now()+900000});return json(res,200,identity)}
+ if(route==='/api/register-check'){const checkKey='document-check:'+ip;const previousCheck=attempts.get(checkKey);if(previousCheck&&previousCheck.until>Date.now()&&previousCheck.count>=500)fail('Demasiadas consultas. Espera unos minutos.',429);attempts.set(checkKey,{count:previousCheck&&previousCheck.until>Date.now()?previousCheck.count+1:1,until:Date.now()+900000});const roster=await db.prepare('SELECT id FROM payroll_people WHERE document=?').get(document);return json(res,200,{...identity,roster_found:!!roster})}
  if(registered)fail('Esta cédula ya tiene una cuenta. Inicia sesión con tu correo.',409);
  if(identity.needs_review)fail('Encontramos una posible cuenta existente con ese nombre. Inicia sesión o pide al administrador vincular tu cédula; no crees otra cuenta.',409);
  const name=str(body.name),email=str(body.email).toLowerCase();
@@ -106,9 +106,15 @@ async function handler(req,res){
  const hash=await passwordHash(body.password);
  const session=randomBytes(32).toString('hex');
  const created=await transaction(async()=>{
+   const person=await db.prepare('SELECT id,user_id FROM payroll_people WHERE document=?'+(db.dialect==='postgres'?' FOR UPDATE':'')).get(document);
+   if(person?.user_id)fail('Esta cédula ya tiene una cuenta. Inicia sesión con tu correo.',409);
+   const companies={DKD:'DKD INGENIERÍAS SAS',COOTRASMAR:'COOTRASMAR CTA'};
+   const company=typeof body.company==='string'&&Object.hasOwn(companies,body.company)?companies[body.company]:null;
+   if(!person&&!company)fail('Como no apareces en la lista de Talento Humano, selecciona si trabajas en DKD o COOTRASMAR.');
    const result=await db.prepare('INSERT INTO users(name,email,password,role,document) VALUES(?,?,?,?,?)').run(name,email,hash,'consumer',document);
    const id=Number(result.lastInsertRowid);
-   await db.prepare('UPDATE payroll_people SET user_id=? WHERE document=? AND user_id IS NULL').run(id,document);
+   if(person)await db.prepare('UPDATE payroll_people SET user_id=? WHERE id=? AND user_id IS NULL').run(id,person.id);
+   else await db.prepare('INSERT INTO payroll_people(document_type,document,name,company,user_id) VALUES(?,?,?,?,?)').run('CC',document,name,company,id);
    await db.prepare('INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)').run(session,id,Date.now()+86400000);
    await ops.audit(db,id,'Autorregistro de consumidor',id,null,{name,email,role:'consumer'});return {id,name,email,role:'consumer'};
  });

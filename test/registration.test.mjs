@@ -29,7 +29,7 @@ test('QR decodes to the invitation and self-registration always creates an isola
  const decoded=jsQR(new Uint8ClampedArray(image.data),image.width,image.height);
  assert.equal(decoded.data,share.data.url);assert.ok(share.data.url.startsWith(base+'/#registro?invitacion='));
  const invitation=new URLSearchParams(new URL(share.data.url).hash.split('?')[1]).get('invitacion');
- const body={invitation,document:'10000001',name:'  Nuevo Consumidor  ',email:' NUEVO@example.com ',password:'UnaClavePersonal2026!',confirmPassword:'UnaClavePersonal2026!',role:'admin'};
+ const body={company:'DKD',invitation,document:'10000001',name:'  Nuevo Consumidor  ',email:' NUEVO@example.com ',password:'UnaClavePersonal2026!',confirmPassword:'UnaClavePersonal2026!',role:'admin'};
  assert.equal((await api('register','POST',{...body,invitation:'mal'})).status,400);
  assert.equal((await api('register','POST',{...body,invitation:'é'.repeat(64)})).status,400);
  assert.equal((await api('register','POST',{...body,confirmPassword:'OtraClavePersonal'})).status,400);
@@ -52,6 +52,21 @@ test('QR decodes to the invitation and self-registration always creates an isola
  const users=(await api('state','GET',null,admin)).data.users;
  assert.equal(users.filter(u=>u.email==='duplicado@example.com').length,1);
  assert.equal(users.filter(u=>u.role==='admin').length,1);
+});
+
+test('people outside the HR roster must choose an allowed company and are linked for monthly billing',async()=>{
+ const admin=(await api('login','POST',{email:'admin@laesquina.demo',password:'Esquina2026!'})).cookie;
+ const invitation=(await api('registration','GET',null,admin)).data.url.split('invitacion=')[1];
+ const base={invitation,document:'10999888',name:'Persona fuera del padrón',email:'empresa@example.test',password:'EmpresaSegura2026!',confirmPassword:'EmpresaSegura2026!'};
+ assert.equal((await api('register-check','POST',{invitation,document:base.document})).data.roster_found,false);
+ const before=(await api('state','GET',null,admin)).data.users.length;
+ assert.equal((await api('register','POST',base)).status,400);
+ assert.equal((await api('register','POST',{...base,company:'OTRA EMPRESA'})).status,400);
+ assert.equal((await api('state','GET',null,admin)).data.users.length,before);
+ const created=await api('register','POST',{...base,company:'COOTRASMAR'});assert.equal(created.status,201);
+ const person=(await api('payroll','GET',null,admin)).data.people.find(p=>p.document===base.document);
+ assert.equal(person.company,'COOTRASMAR CTA');assert.equal(person.user_id,created.data.user.id);
+ assert.equal((await api('register-check','POST',{invitation,document:base.document})).data.registered,true);
 });
 
 test('invalid invitations are rate limited without preventing normal batch signups',async()=>{
